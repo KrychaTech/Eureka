@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Europa — Quiz Geograficzny</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --sea: #a8cfe0;
+    --land: #e8e2d5;
+    --land-stroke: #b8b0a0;
+    --accent: #2d6a4f;
+    --accent2: #c0392b;
+    --yellow: #e0a800;
+    --bg: #f5f2ec;
+    --card: #ffffff;
+    --text: #2c2c2c;
+    --muted: #7a7a7a;
+    --radius: 10px;
+  }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #top-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--card);
+    border-bottom: 1px solid #ddd;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  #top-bar h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--text);
+    margin-right: 4px;
+  }
+
+  select {
+    font-size: 13px;
+    padding: 5px 10px;
+    border-radius: var(--radius);
+    border: 1px solid #ccc;
+    background: white;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  button {
+    font-size: 13px;
+    padding: 5px 14px;
+    border-radius: var(--radius);
+    border: 1px solid #ccc;
+    background: white;
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #eee; }
+
+  #btn-start {
+    background: #2d6a4f;
+    color: white;
+    border-color: #2d6a4f;
+    font-weight: 600;
+  }
+  #btn-start:hover { background: #245a40; }
+
+  #score-display {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  #score-display strong { color: var(--text); }
+
+  #main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    overflow: hidden;
+    gap: 0;
+  }
+
+  #question-bar {
+    padding: 10px 16px;
+    background: #f0ede6;
+    border-bottom: 1px solid #ddd;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 44px;
+  }
+
+  #question-text {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  #progress-text {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  #map-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+    background: var(--sea);
+  }
+  #map-wrap:active { cursor: grabbing; }
+
+  #map-wrap svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .country {
+    fill: var(--land);
+    stroke: var(--land-stroke);
+    stroke-width: 0.5px;
+    transition: fill 0.1s;
+  }
+
+  .marker-correct {
+    fill: #1D9E75;
+    stroke: white;
+    stroke-width: 2px;
+    pointer-events: none;
+  }
+
+  .marker-guess {
+    fill: #c0392b;
+    stroke: white;
+    stroke-width: 2px;
+    pointer-events: none;
+  }
+
+  .error-line {
+    stroke: #c0392b;
+    stroke-width: 1.5px;
+    stroke-dasharray: 5 3;
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  .answer-label {
+    font-size: 11px;
+    font-weight: 600;
+    fill: #0f5132;
+    pointer-events: none;
+    text-shadow: 0 0 3px white, 0 0 3px white;
+    paint-order: stroke;
+    stroke: white;
+    stroke-width: 3px;
+  }
+
+  #feedback-bar {
+    padding: 9px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    background: #e9e9e9;
+    color: var(--muted);
+    border-top: 1px solid #ddd;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  #feedback-bar.hit    { background: #d1f0e0; color: #0f5132; }
+  #feedback-bar.close  { background: #fff3cd; color: #664d03; }
+  #feedback-bar.miss   { background: #f8d7da; color: #842029; }
+  #feedback-bar.reveal { background: #e2e8f0; color: #334155; }
+
+  #bottom-bar {
+    padding: 8px 16px;
+    background: var(--card);
+    border-top: 1px solid #ddd;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  #loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--sea);
+    font-size: 15px;
+    color: #556;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+  <h1>🌍 Europa Quiz</h1>
+  <select id="cat-select"></select>
+  <button id="btn-start" onclick="startGame()">▶ Start</button>
+  <div id="score-display">Wynik: <strong id="sc">0</strong> / <strong id="tot">0</strong></div>
+</div>
+
+<div id="main">
+  <div id="question-bar">
+    <span id="question-text" style="color:#999;">Wybierz kategorię i naciśnij Start</span>
+    <span id="progress-text"></span>
+  </div>
+
+  <div id="map-wrap">
+    <div id="loading">Ładowanie mapy…</div>
+    <svg id="map-svg">
+      <g id="map-content">
+        <g id="countries-group"></g>
+        <g id="markers"></g>
+      </g>
+    </svg>
+  </div>
+
+  <div id="feedback-bar">Kliknij mapę, żeby wskazać lokalizację (możesz ją przesuwać i powiększać)</div>
+
+  <div id="bottom-bar">
+    <button onclick="skipQuestion()">Pomiń →</button>
+    <button onclick="revealAnswer()">Pokaż odpowiedź</button>
+    <button onclick="resetView()">🔍 Centruj na Europę</button>
+    <button onclick="clearMarkers()" style="margin-left:auto;">Wyczyść znaczniki</button>
+  </div>
+</div>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const DATA = {
+  "Półwyspy": {
+    "Skandynawski":    [15, 63],
+    "Iberyjski":       [-4, 40],
+    "Bałkański":       [22, 42],
+    "Apeniński":       [13, 42],
+    "Jutlandzki":      [9.5, 56],
+    "Kolski":          [33, 68],
+    "Krym":            [34, 45],
+    "Peloponez":       [22, 37],
+    "Bretoński":       [-3.5, 48],
+    "Kanin":           [44, 68]
+  },
+  "Wyspy": {
+    "Wlk. Brytania":           [-2, 54],
+    "Islandia":                [-19, 65],
+    "Irlandia":                [-8, 53],
+    "Sycylia":                 [14, 37.5],
+    "Sardynia":                [9, 40],
+    "Korsyka":                 [9, 42],
+    "Kreta":                   [25, 35],
+    "Gotlandia":               [18.5, 57.5],
+    "Zelandia":                [12, 55.5],
+    "Malta":                   [14.5, 35.8],
+    "Baleary":                 [2.5, 39.5],
+    "Kanaryjskie (O. Atlantycki)": [-15.5, 28]
+  },
+  "Zatoki": {
+    "Botnicka":   [22, 64],
+    "Biskajska":  [-4, 45],
+    "Fińska":     [26, 60],
+    "Kadyksu":    [-6, 36.5],
+    "Lwia":       [4, 43],
+    "Tarencka":   [16.5, 39.5],
+    "Wenecka":    [13, 45],
+    "Ryska":      [24, 57.5],
+    "Genueńska":  [8.5, 43.5]
+  },
+  "Niziny": {
+    "Wschodnioeuropejska": [40, 55],
+    "Polska":              [19, 52],
+    "Angielska":           [-1, 52],
+    "Francuska":           [2, 47],
+    "Niemiecka":           [10, 53],
+    "Padańska":            [10, 45],
+    "Wlk. Nizina Węgierska": [19, 47],
+    "Wołoska":             [26, 44.5],
+    "Nadkaspijska":        [50, 47]
+  },
+  "Wyżyny": {
+    "Masyw Centralny":     [3, 45.5],
+    "Wołyńska":            [25, 50],
+    "Lapońska":            [26, 68],
+    "Środkoworosyjska":    [37, 52],
+    "Nadwołżańska":        [46, 52],
+    "Bawarska":            [12, 48]
+  },
+  "Góry": {
+    "Alpy":            [10, 46.5],
+    "Skandynawskie":   [15, 65],
+    "Betyckie":        [-3, 37.5],
+    "Pireneje":        [0, 42.5],
+    "Apeniny":         [14, 41],
+    "Dynarskie":       [17, 44],
+    "Ural":            [60, 58],
+    "Kaledońskie":     [-5, 57],
+    "Sudety":          [16.5, 50.5],
+    "Karpaty":         [24, 49],
+    "Kambryjskie":     [-3.7, 52.5],
+    "Grampiany":       [-3.5, 57],
+    "Pennińskie":      [-2, 54.5],
+    "Kantabryjskie":   [-4.5, 43],
+    "Rodopy":          [25, 41.5],
+    "Pindos":          [21, 39.5]
+  },
+  "Depresje": {
+    "Kaspijska":       [51, 43],
+    "Żuławy Wiślane":  [19, 54],
+    "Holandia":        [5, 52.5]
+  },
+  "Rzeki": {
+    "Wołga":    [46, 55],
+    "Dunaj":    [20, 46],
+    "Dniepr":   [33, 50],
+    "Dniester": [28, 48],
+    "Don":      [41, 48],
+    "Łaba":     [12, 52],
+    "Sekwana":  [2, 48.5],
+    "Loara":    [0.5, 47.5],
+    "Dźwina":   [27, 57],
+    "Odra":     [15, 52],
+    "Wisła":    [20, 52.5],
+    "Tag":      [-8, 39.5],
+    "Ural":     [52, 52],
+    "Niemen":   [23, 55],
+    "Rodan":    [5, 45],
+    "Ren":      [7.5, 50],
+    "Pad":      [10.5, 45],
+    "Tamiza":   [-0.5, 51.5],
+    "Ebro":     [-1, 41.5]
+  },
+  "Jeziora": {
+    "Ładoga":      [31, 61],
+    "Onega":       [35, 62],
+    "Pejpus":      [27.5, 58.5],
+    "Wener":       [13, 58.9],
+    "Wetter":      [14.5, 58],
+    "Balaton":     [17.8, 46.8],
+    "Genewskie":   [6.5, 46.4],
+    "Bodeńskie":   [9.4, 47.6],
+    "Szkoderskie": [19.3, 42.1]
+  },
+  "Ważniejsze kanały i cieśniny": {
+    "Kiloński":    [9.7, 54.3],
+    "La Manche":   [-1.5, 50.5],
+    "W. Bełt":     [10, 55.5],
+    "M. Bełt":     [10.5, 55.2],
+    "Sund":        [12.7, 55.8],
+    "Gibraltarska":[-5.4, 36],
+    "Kaletańska":  [1.5, 51],
+    "Skagerrak":   [8, 58],
+    "Kattegat":    [11, 57],
+    "Bosfor":      [29, 41.1],
+    "Dardanele":   [26.5, 40.2],
+    "Sycylijska":  [12.5, 37.5],
+    "Maltańska":   [14.3, 36.5],
+    "Otranto":     [18.5, 40]
+  },
+  "Przylądki": {
+    "Rozewie":   [18.3, 54.8],
+    "Północny":  [25.8, 71.1],
+    "Roca":      [-9.5, 38.8],
+    "Matapan":   [22.5, 36.4]
+  }
+};
+
+const CATEGORIES = Object.keys(DATA);
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let projection, path, queue = [], current = null, score = 0, total = 0, guessed = false;
+let zoomBehavior;
+
+// ─── MAP SETUP ───────────────────────────────────────────────────────────────
+const svg = d3.select('#map-svg');
+const mapContent = d3.select('#map-content');
+const countriesGroup = d3.select('#countries-group');
+const markersG = d3.select('#markers');
+const mapWrap = document.getElementById('map-wrap');
+
+function getSize() {
+  return { w: mapWrap.clientWidth, h: mapWrap.clientHeight };
+}
+
+function buildProjection() {
+  const { w, h } = getSize();
+  // Przejście na Mercatora pozwala bez przeszkód renderować Rosję po Pacyfik
+  return d3.geoMercator()
+    .center([35, 58]) // Wyśrodkowanie przesunięte lekko na wschód, by objąć więcej Rosji
+    .scale(Math.min(w, h) * 0.6)
+    .translate([w / 2, h / 2]);
+}
+
+async function loadMap() {
+  const { w, h } = getSize();
+  svg.attr('viewBox', `0 0 ${w} ${h}`);
+
+  projection = buildProjection();
+  path = d3.geoPath(projection);
+
+  // Inicjalizacja Zoomu z ograniczeniami (skala od 0.5x do 15x)
+  zoomBehavior = d3.zoom()
+    .scaleExtent([0.5, 15])
+    .on('zoom', (event) => {
+      mapContent.attr('transform', event.transform);
+    });
+
+  svg.call(zoomBehavior);
+
+  const resp = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json');
+  const world = await resp.json();
+  const countries = topojson.feature(world, world.objects.countries);
+
+  // Poszerzony filtr współrzędnych, żeby uwzględnić azjatycką część Rosji (aż do 180°E)
+  const features = countries.features.filter(f => {
+    try {
+      const c = d3.geoCentroid(f);
+      return c[0] > -30 && c[0] < 180 && c[1] > 25 && c[1] < 80;
+    } catch { return false; }
+  });
+
+  countriesGroup.selectAll('path')
+    .data(features)
+    .enter().append('path')
+    .attr('class', 'country')
+    .attr('d', path);
+
+  document.getElementById('loading').style.display = 'none';
+  
+  // Detekcja kliknięć – odfiltrowujemy przeciąganie mapy
+  svg.on('click', handleClick);
+}
+
+// Resetowanie widoku do domyślnego kadru Europy
+function resetView() {
+  svg.transition()
+    .duration(750)
+    .call(zoomBehavior.transform, d3.zoomIdentity);
+}
+
+window.addEventListener('resize', () => {
+  const { w, h } = getSize();
+  svg.attr('viewBox', `0 0 ${w} ${h}`);
+  projection = buildProjection();
+  path = d3.geoPath(projection);
+  countriesGroup.selectAll('.country').attr('d', path);
+  markersG.selectAll('*').remove();
+});
+
+// ─── UI SETUP ────────────────────────────────────────────────────────────────
+(function buildSelect() {
+  const sel = document.getElementById('cat-select');
+  const all = document.createElement('option');
+  all.value = '__all__'; all.textContent = 'Cała mapa (wszystkie)';
+  sel.appendChild(all);
+  CATEGORIES.forEach(c => {
+    const o = document.createElement('option');
+    o.value = c; o.textContent = c;
+    sel.appendChild(o);
+  });
+})();
+
+// ─── GAME LOGIC ───────────────────────────────────────────────────────────────
+function startGame() {
+  const cat = document.getElementById('cat-select').value;
+  markersG.selectAll('*').remove();
+  guessed = false; score = 0; total = 0;
+  updateScore();
+  if (cat === '__all__') {
+    queue = [];
+    CATEGORIES.forEach(c => Object.keys(DATA[c]).forEach(item => queue.push({ cat: c, item })));
+  } else {
+    queue = Object.keys(DATA[cat]).map(item => ({ cat, item }));
+  }
+  shuffle(queue);
+  nextQuestion();
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+
+function nextQuestion() {
+  if (!queue.length) { endGame(); return; }
+  current = queue.shift();
+  guessed = false;
+  document.getElementById('question-text').textContent = `Wskaż: ${current.item}`;
+  document.getElementById('progress-text').textContent = `Pozostało: ${queue.length + 1}`;
+  setFeedback('Kliknij mapę, żeby wskazać lokalizację', '');
+}
+
+function endGame() {
+  current = null;
+  document.getElementById('question-text').textContent = `Koniec gry!`;
+  document.getElementById('progress-text').textContent = '';
+  const pct = total > 0 ? Math.round(score / total * 100) : 0;
+  setFeedback(`Wynik końcowy: ${score.toFixed(1)} / ${total} punktów (${pct}%) 🎉`, 'hit');
+}
+
+function handleClick(event) {
+  if (!current || guessed) return;
+  // Blokada kliknięcia, jeśli użytkownik właśnie skończył przeciągać mapę
+  if (event.defaultPrevented) return; 
+
+  const [mx, my] = d3.pointer(event, mapContent.node());
+  const lonlat = projection.invert([mx, my]);
+  processGuess(lonlat, mx, my);
+}
+
+function processGuess(lonlat, gx, gy) {
+  guessed = true;
+  total++;
+  const correct = DATA[current.cat][current.item];
+  const [cx, cy] = projection(correct);
+
+  const dist = Math.hypot(gx - cx, gy - cy);
+
+  // Rysowanie linii błędu
+  markersG.append('line')
+    .attr('class', 'error-line')
+    .attr('x1', gx).attr('y1', gy)
+    .attr('x2', cx).attr('y2', cy);
+
+  // Znacznik gracza (czerwony)
+  markersG.append('circle')
+    .attr('class', 'marker-guess')
+    .attr('cx', gx).attr('cy', gy).attr('r', 6);
+
+  // Znacznik prawidłowy (zielony)
+  markersG.append('circle')
+    .attr('class', 'marker-correct')
+    .attr('cx', cx).attr('cy', cy).attr('r', 7);
+
+  // Etykieta tekstowa
+  markersG.append('text')
+    .attr('class', 'answer-label')
+    .attr('x', cx + 9).attr('y', cy - 7)
+    .text(current.item);
+
+  let msg, cls;
+  // Tolerancja odległości (dopasowana pod domyślną skalę)
+  if (dist < 20) {
+    msg = '🎯 Trafiony! Brawo!'; cls = 'hit'; score += 1;
+  } else if (dist < 55) {
+    msg = `🟡 Blisko! (${Math.round(dist)}px od celu)`; cls = 'close'; score += 0.5;
+  } else {
+    msg = `💨 Pudło! (${Math.round(dist)}px od celu)`; cls = 'miss';
+  }
+
+  setFeedback(msg + ` — prawidłowe miejsce zaznaczone na zielono`, cls);
+  updateScore();
+
+  setTimeout(() => { nextQuestion(); }, 2500);
+}
+
+function skipQuestion() {
+  if (!current) return;
+  nextQuestion();
+}
+
+function revealAnswer() {
+  if (!current || guessed) return;
+  guessed = true;
+  const correct = DATA[current.cat][current.item];
+  const [cx, cy] = projection(correct);
+  markersG.append('circle')
+    .attr('class', 'marker-correct')
+    .attr('cx', cx).attr('cy', cy).attr('r', 9);
+  markersG.append('text')
+    .attr('class', 'answer-label')
+    .attr('x', cx + 11).attr('y', cy - 8)
+    .text(current.item);
+  setFeedback(`👁 Odpowiedź ujawniona — punkt nie jest liczony`, 'reveal');
+  setTimeout(() => nextQuestion(), 2000);
+}
+
+function clearMarkers() {
+  markersG.selectAll('*').remove();
+}
+
+function setFeedback(msg, cls) {
+  const fb = document.getElementById('feedback-bar');
+  fb.textContent = msg;
+  fb.className = cls ? cls : '';
+}
+
+function updateScore() {
+  document.getElementById('sc').textContent = score.toFixed(1);
+  document.getElementById('tot').textContent = total;
+}
+
+loadMap();
+</script>
+</body>
+</html>
